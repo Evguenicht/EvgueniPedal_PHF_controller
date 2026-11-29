@@ -18,6 +18,4 @@ By analyzing telemetry data provided by supported racing simulators, the applica
 
 EvgueniPedal PHF is actively under development.
 
-Some features, particularly understeer and oversteer detection in Le Mans Ultimate and Automobilista 2, are experimental and still require testing and calibration.
-
 See the [Releases](../../releases) section for stable versions and experimental pre-releases.
