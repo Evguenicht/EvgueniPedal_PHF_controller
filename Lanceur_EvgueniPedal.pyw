@@ -11,7 +11,9 @@ from PySide6.QtWidgets import (
     QStatusBar, QFrame, QScrollArea, QInputDialog
 )
 
-APP_DIR = Path(__file__).resolve().parent
+# In a PyInstaller build, __file__ points inside the bundled runtime.
+# Keep user-editable settings beside the launcher executable instead.
+APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 MODULES_DIR = APP_DIR / "modules"
 if str(MODULES_DIR) not in sys.path:
     sys.path.insert(0, str(MODULES_DIR))
@@ -1086,7 +1088,11 @@ class MainWindow(QMainWindow):
             return False
 
     def launch_controller(self):
-        controller_path = MODULES_DIR / "PHF_controller.py"
+        frozen = getattr(sys, "frozen", False)
+        controller_path = (
+            APP_DIR / "PHF_Controller" / "PHF_Controller.exe"
+            if frozen else MODULES_DIR / "PHF_controller.py"
+        )
 
         if not controller_path.is_file():
             QMessageBox.critical(
@@ -1123,18 +1129,22 @@ class MainWindow(QMainWindow):
         try:
             # Si l’interface a été lancée avec pythonw.exe, utiliser python.exe
             # afin que la console du contrôleur reste visible sous Windows.
-            python_exe = Path(sys.executable)
-            if sys.platform == "win32" and python_exe.name.lower() == "pythonw.exe":
-                console_python = python_exe.with_name("python.exe")
-                if console_python.is_file():
-                    python_exe = console_python
+            if frozen:
+                command = [str(controller_path)]
+            else:
+                python_exe = Path(sys.executable)
+                if sys.platform == "win32" and python_exe.name.lower() == "pythonw.exe":
+                    console_python = python_exe.with_name("python.exe")
+                    if console_python.is_file():
+                        python_exe = console_python
+                command = [str(python_exe), str(controller_path)]
 
             creation_flags = (
                 subprocess.CREATE_NEW_CONSOLE
                 if sys.platform == "win32" else 0
             )
             self._controller_process = subprocess.Popen(
-                [str(python_exe), str(controller_path)],
+                command,
                 cwd=str(APP_DIR),
                 creationflags=creation_flags
             )

@@ -3,7 +3,9 @@ import sys
 from pathlib import Path
 
 MODULES_DIR = Path(__file__).resolve().parent
-APP_DIR = MODULES_DIR.parent
+# When frozen, the launcher starts this controller with the application root
+# as its working directory, keeping EPPHF_settings.json external to the EXE.
+APP_DIR = Path.cwd() if getattr(sys, "frozen", False) else MODULES_DIR.parent
 if str(MODULES_DIR) not in sys.path:
     sys.path.insert(0, str(MODULES_DIR))
 

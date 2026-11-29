@@ -1,0 +1,33 @@
+EVGUENIPEDAL PHF — WINDOWS EXECUTABLE BUILD
+============================================
+
+The Beta 0.2 source includes two launchers:
+- Lanceur_EvgueniPedal.pyw: French interface
+- Launcher_EvgueniPedal.pyw: English interface
+
+BUILD
+-----
+1. Extract the complete project.
+2. Install 64-bit Python 3.11 on Windows 10/11.
+3. Run build_windows.bat.
+4. Wait for the build to finish.
+5. Test both output folders on Windows.
+6. ZIP each complete output folder before uploading it to GitHub.
+
+The script creates:
+- build/fr_dist/EvgueniPedal_FR/
+- build/en_dist/EvgueniPedal_EN/
+
+Each folder contains the launcher, standalone PHF controller, telemetry
+modules, external EPPHF_settings.json and documentation.
+
+IMPORTANT
+---------
+- Distribute the complete folder, not only the launcher EXE.
+- EPPHF_settings.json remains external and editable.
+- The PHF controller is a separate console executable started by the launcher.
+- Game-specific and MOZA drivers/software are not bundled.
+- A Windows build must be performed on Windows. PyInstaller does not
+  natively create Windows executables from Linux.
+- This is an initial packaging configuration. Test startup, game telemetry,
+  serial communication and controller shutdown on Windows before release.

@@ -1,0 +1,43 @@
+EVGUENIPEDAL PHF — CONSTRUCTION DES EXÉCUTABLES WINDOWS
+=========================================================
+
+Le dépôt Beta 0.2 fournit deux interfaces :
+- Lanceur_EvgueniPedal.pyw : interface française
+- Launcher_EvgueniPedal.pyw : interface anglaise
+
+Le script build_windows.bat construit deux distributions Windows :
+- build/fr_dist/EvgueniPedal_FR/
+- build/en_dist/EvgueniPedal_EN/
+
+Chaque distribution contient le launcher, le contrôleur PHF autonome,
+les modules de télémétrie, EPPHF_settings.json et les README.
+
+PRÉREQUIS
+---------
+- Windows 10 ou 11 64 bits.
+- Python 3.11 64 bits installé et accessible avec la commande py -3.11.
+- Connexion Internet lors de la première construction pour installer les
+  dépendances et PyInstaller.
+
+CONSTRUCTION
+------------
+1. Extraire complètement le projet.
+2. Double-cliquer sur build_windows.bat.
+3. Attendre la fin de la construction.
+4. Tester les deux dossiers de sortie sur une machine Windows.
+5. Pour GitHub, créer un ZIP de chaque dossier de sortie en conservant
+   toute son arborescence.
+
+IMPORTANT
+---------
+- Ne distribuer pas uniquement le fichier launcher .exe : chaque dossier
+  complet est nécessaire.
+- EPPHF_settings.json reste externe et modifiable.
+- Le contrôleur est un exécutable console séparé, lancé par le launcher.
+- Les pilotes et logiciels propres aux jeux ou au matériel MOZA ne sont
+  pas intégrés par PyInstaller et doivent être installés séparément.
+- Une compilation Windows doit être réalisée sous Windows. PyInstaller
+  ne produit pas nativement un exécutable Windows depuis Linux.
+- Cette configuration est une première configuration de packaging :
+  il faut tester le lancement, la détection des jeux, les ports série et
+  l'arrêt du contrôleur sur Windows avant publication.

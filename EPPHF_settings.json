@@ -6,14 +6,29 @@
   "profiles": {
     "LMU": {
       "game": "FH6",
-      "com_port": "COM7",
       "udp_port": 20444,
       "f1_udp_port": 20777,
+      "com_port": "COM7",
       "baudrate": 115200,
       "system_enabled": true,
       "send_rate": 100,
       "read_rate": 1000,
       "alerts": {
+        "lock": {
+          "enabled": true,
+          "frequency_hz": 40,
+          "intensity": 50
+        },
+        "prediction": {
+          "enabled": true,
+          "frequency_hz": 40,
+          "intensity": 40
+        },
+        "brake_warning": {
+          "enabled": true,
+          "frequency_hz": 40,
+          "intensity": 20
+        },
         "understeer": {
           "enabled": true,
           "frequency_hz": 20,
@@ -38,14 +53,21 @@
         "intensity": 50
       },
       "advanced": {
+        "brake_threshold": 0.05,
+        "slip_threshold": 0.5,
+        "slip_derivative_threshold": 0.0,
+        "prediction_horizon_ms": 30,
+        "throttle_min_input": 5.0,
         "understeer_slip_min": 0.8,
         "understeer_slip_max": 1.0,
+        "oversteer_slip_min": 0.05,
+        "oversteer_slip_max": 0.1,
         "warning_min_speed_kmh": 0.0,
-        "warning_grip_coefficient": 0.0,
         "warning_onset_intercept": 65.0,
         "warning_max_speed_kmh": 250.0,
         "warning_max_intercept": 90.0,
-        "warning_max_slope": 0.2
+        "warning_max_slope": 0.2,
+        "warning_grip_coefficient": 0.0
       },
       "lmu_class_warnings": {
         "HYP": {
@@ -53,6 +75,15 @@
             "enabled": true,
             "frequency_hz": 10,
             "intensity": 80
+          },
+          "advanced": {
+            "warning_min_speed_kmh": 1.0,
+            "warning_grip_coefficient": 10.0,
+            "warning_wear_coefficient": 1.0,
+            "warning_onset_intercept": 65.0,
+            "warning_max_speed_kmh": 250.0,
+            "warning_max_intercept": 90.0,
+            "warning_max_slope": 0.225
           },
           "detection": {
             "throttle_min_input": 5.0,
@@ -87,15 +118,6 @@
               "frequency_hz": 60,
               "intensity": 40
             }
-          },
-          "advanced": {
-            "warning_min_speed_kmh": 1.0,
-            "warning_grip_coefficient": 10.0,
-            "warning_wear_coefficient": 1.0,
-            "warning_onset_intercept": 65.0,
-            "warning_max_speed_kmh": 250.0,
-            "warning_max_intercept": 90.0,
-            "warning_max_slope": 0.225
           }
         },
         "LMP2_ELMS": {
@@ -103,40 +125,6 @@
             "enabled": true,
             "frequency_hz": 10,
             "intensity": 80
-          },
-          "detection": {
-            "throttle_min_input": 5.0,
-            "understeer_slip_min": 0.05,
-            "understeer_slip_max": 0.1,
-            "oversteer_slip_min": 0.05,
-            "oversteer_slip_max": 0.1,
-            "brake_threshold": 0.04,
-            "min_slip_threshold": 0.05,
-            "slip_threshold": 0.04,
-            "slip_derivative_threshold": 0.1,
-            "prediction_horizon_ms": 15
-          },
-          "alerts": {
-            "understeer": {
-              "enabled": true,
-              "frequency_hz": 10,
-              "intensity": 50
-            },
-            "oversteer": {
-              "enabled": false,
-              "frequency_hz": 10,
-              "intensity": 0
-            },
-            "lock": {
-              "enabled": true,
-              "frequency_hz": 40,
-              "intensity": 50
-            },
-            "prediction": {
-              "enabled": true,
-              "frequency_hz": 40,
-              "intensity": 40
-            }
           },
           "advanced": {
             "warning_min_speed_kmh": 1.0,
@@ -146,13 +134,6 @@
             "warning_max_speed_kmh": 200.0,
             "warning_max_intercept": 90.0,
             "warning_max_slope": 0.15
-          }
-        },
-        "LMP2": {
-          "alert": {
-            "enabled": true,
-            "frequency_hz": 40,
-            "intensity": 20
           },
           "detection": {
             "throttle_min_input": 5.0,
@@ -187,6 +168,13 @@
               "frequency_hz": 40,
               "intensity": 40
             }
+          }
+        },
+        "LMP2": {
+          "alert": {
+            "enabled": true,
+            "frequency_hz": 40,
+            "intensity": 20
           },
           "advanced": {
             "warning_min_speed_kmh": 1.0,
@@ -196,13 +184,6 @@
             "warning_max_speed_kmh": 220.0,
             "warning_max_intercept": 90.0,
             "warning_max_slope": 0.18
-          }
-        },
-        "LMP3": {
-          "alert": {
-            "enabled": true,
-            "frequency_hz": 10,
-            "intensity": 80
           },
           "detection": {
             "throttle_min_input": 5.0,
@@ -237,6 +218,13 @@
               "frequency_hz": 40,
               "intensity": 40
             }
+          }
+        },
+        "LMP3": {
+          "alert": {
+            "enabled": true,
+            "frequency_hz": 10,
+            "intensity": 80
           },
           "advanced": {
             "warning_min_speed_kmh": 1.0,
@@ -246,13 +234,6 @@
             "warning_max_speed_kmh": 210.0,
             "warning_max_intercept": 90.5,
             "warning_max_slope": 0.155
-          }
-        },
-        "GTE": {
-          "alert": {
-            "enabled": true,
-            "frequency_hz": 10,
-            "intensity": 79
           },
           "detection": {
             "throttle_min_input": 5.0,
@@ -287,6 +268,13 @@
               "frequency_hz": 40,
               "intensity": 40
             }
+          }
+        },
+        "GTE": {
+          "alert": {
+            "enabled": true,
+            "frequency_hz": 10,
+            "intensity": 79
           },
           "advanced": {
             "warning_min_speed_kmh": 1.0,
@@ -296,6 +284,40 @@
             "warning_max_speed_kmh": 145.0,
             "warning_max_intercept": 90.0,
             "warning_max_slope": 0.12
+          },
+          "detection": {
+            "throttle_min_input": 5.0,
+            "understeer_slip_min": 0.05,
+            "understeer_slip_max": 0.1,
+            "oversteer_slip_min": 0.05,
+            "oversteer_slip_max": 0.1,
+            "brake_threshold": 0.04,
+            "min_slip_threshold": 0.05,
+            "slip_threshold": 0.04,
+            "slip_derivative_threshold": 0.1,
+            "prediction_horizon_ms": 15
+          },
+          "alerts": {
+            "understeer": {
+              "enabled": true,
+              "frequency_hz": 10,
+              "intensity": 50
+            },
+            "oversteer": {
+              "enabled": false,
+              "frequency_hz": 10,
+              "intensity": 0
+            },
+            "lock": {
+              "enabled": true,
+              "frequency_hz": 40,
+              "intensity": 50
+            },
+            "prediction": {
+              "enabled": true,
+              "frequency_hz": 40,
+              "intensity": 40
+            }
           }
         },
         "GT3": {
@@ -303,6 +325,15 @@
             "enabled": true,
             "frequency_hz": 40,
             "intensity": 20
+          },
+          "advanced": {
+            "warning_min_speed_kmh": 1.0,
+            "warning_grip_coefficient": 10.0,
+            "warning_wear_coefficient": 1.0,
+            "warning_onset_intercept": 65.0,
+            "warning_max_speed_kmh": 130.0,
+            "warning_max_intercept": 90.0,
+            "warning_max_slope": 0.09
           },
           "detection": {
             "throttle_min_input": 5.0,
@@ -337,15 +368,6 @@
               "frequency_hz": 40,
               "intensity": 40
             }
-          },
-          "advanced": {
-            "warning_min_speed_kmh": 1.0,
-            "warning_grip_coefficient": 10.0,
-            "warning_wear_coefficient": 1.0,
-            "warning_onset_intercept": 65.0,
-            "warning_max_speed_kmh": 130.0,
-            "warning_max_intercept": 90.0,
-            "warning_max_slope": 0.09
           }
         }
       }
