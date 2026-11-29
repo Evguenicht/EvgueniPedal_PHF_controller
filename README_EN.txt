@@ -1,164 +1,162 @@
-MOZA ACTIVE PEDAL — TELEMETRY INTEGRATION (v1.5 — AUTOMOBILISTA 2)
+EVGUENIPEDAL PHF — USER GUIDE
+================================
 
-CONTENTS
-- moza_ui.pyw: configuration interface (English UI).
-- moza_controller.py: main controller for all integrated games.
-- moza_protocol.py: captured MOZA communication frames.
-- forza_horizon_6.py: Forza Horizon 6 UDP telemetry reader.
-- raceroom_telemetry.py: RaceRoom shared-memory reader (API 3.6+).
-- ams2_telemetry.py: Automobilista 2 shared-memory reader (Project CARS 2 format, v14).
-- test_ams2_telemetry.py: synthetic tests for the AMS2 decoder.
-- moza_settings.json: configuration file created/updated by the UI.
-- requirements.txt: external Python dependencies.
+OVERVIEW
+--------
+EvgueniPedal PHF reads supported racing-game telemetry and sends haptic
+commands to the MOZA Active Pedal. The launcher configures the game profile,
+vehicle sub-profile, telemetry input and haptic alerts. The PHF controller
+runs separately and loads the saved configuration at startup.
+
+FOLDER LAYOUT
+-------------
+- Lanceur_EvgueniPedal.pyw: graphical configuration launcher (English UI).
+- EPPHF_settings.json: application settings created/updated by the launcher.
+- modules/: controller, PHF protocol and game telemetry readers.
+- requirement/: dependency installation helper and requirements list.
+- README_EN.txt / README_FR.txt: documentation.
 
 INSTALLATION
-1. Keep all application files in the same folder.
-2. Install Python 3.11 64-bit (recommended).
-3. Install dependencies: py -3.11 -m pip install -r requirements.txt
-4. Launch the UI: py -3.11 moza_ui.pyw
-5. Select the game, configure the COM port and alerts, then click Save Settings.
-6. Launch the controller: py -3.11 moza_controller.py
+------------
+1. Extract the complete ZIP while preserving the folder structure.
+2. Install 64-bit Python (Python 3.11 recommended).
+3. Install dependencies from the application root:
+      py -m pip install -r requirements.txt
+4. Double-click Lanceur_EvgueniPedal.pyw, or run:
+      pyw Lanceur_EvgueniPedal.pyw
+5. Select the game and configure its settings.
+6. Click “Save settings”, then click “Launch PHF controller”.
 
-DEPENDENCIES
-- PySide6: graphical interface.
-- pyserial: MOZA serial communication.
-- pyirsdk >= 1.3.7: iRacing SDK access.
-AMS2 requires no additional Python package.
+Do not move individual files out of modules/. The launcher adds modules/ to
+Python's module search path and starts modules/PHF_controller.py. The
+controller reads EPPHF_settings.json from the application root.
+
+BASIC WORKFLOW
+--------------
+1. Select the game in the General tab.
+2. Select the vehicle sub-profile, or keep “Default profile”.
+3. Configure the PHF serial port and telemetry options.
+4. Configure understeer and brake alerts in the Throttle and Brake tabs.
+5. Click “Save settings”.
+6. Launch or restart the PHF controller so it reloads the saved settings.
+
+UNDERSTEER DETECTION
+--------------------
+The Throttle tab contains the understeer-related settings. There are two
+distinct approaches; their availability depends on the telemetry supplied
+by the selected game.
+
+A) Front-wheel-slip-based understeer prevention
+   For supported games, the application uses measured front-wheel slip from
+   telemetry. The alert is intended to warn when the front tyres approach
+   the configured slip range. Configure its enable state, minimum/maximum
+   slip thresholds, vibration intensity and frequency. The intensity is
+   scaled across the configured slip interval and capped at the selected
+   maximum intensity.
+
+B) Generic understeer detection
+   For games without usable front-wheel-slip telemetry, the optional generic
+   detector uses steering angle relative to vehicle speed. Enable it with
+   “Enable generic detection for games without usable slip telemetry”.
+   Its steering/speed parameters and vibration settings are separate from
+   the measured-slip alert. This method is an estimate based on steering
+   demand and speed; it is not a direct measurement of tyre slip.
+
+For Forza Horizon 6, the measured-slip understeer test uses the absolute front-tyre TireSlipAngle values (lateral slip angle). The longitudinal TireSlipRatio remains available to the brake-lock and rear-slip logic. This FH6 lateral-slip change is intended for user testing; tune the minimum and maximum slip thresholds if the warning is too sensitive or does not activate early enough.\n\nThe two methods are independent. Enable the method appropriate to the game
+and telemetry. Avoid enabling both for the same driving condition unless
+you deliberately want overlapping warnings. Settings are saved in the
+currently selected game profile or vehicle sub-profile.
+
+PREDICTIVE BRAKE WARNING
+------------------------
+The Brake tab contains the predictive brake warning and wheel-lock features.
+The predictive warning uses the configured brake-demand curve and minimum
+vehicle speed. The grip coefficient can adjust effective speed using
+available wheel-slip information. The tyre-wear coefficient is applied only
+when the selected game's telemetry provides usable per-wheel tyre-wear data.
+A value of zero disables the corresponding influence.
+
+LMU has class-specific predictive-warning settings. When a recognized LMU
+class is available, its settings override the global warning settings.
+Unknown classes fall back to the global settings.
+
+Wheel-lock detection and wheel-lock prediction are separate from the
+predictive brake warning. Their thresholds, prediction horizon and haptic
+alert settings are configured independently where exposed by the UI.
+
+VEHICLE SUB-PROFILES
+--------------------
+Sub-profiles are manual presets. The application does not identify the car
+automatically and does not require game-specific vehicle detection.
+
+To create a vehicle preset:
+1. Select the game (for example, Le Mans Ultimate).
+2. Select the current profile and tune the settings while driving the car.
+3. In the General tab, click “Save as…”.
+4. Enter a name, for example “Ferrari 499P”.
+5. Confirm. A separate JSON sub-profile is created for that game.
+
+To switch cars:
+1. Select the same game.
+2. Open the “Vehicle sub-profile” drop-down.
+3. Select the saved vehicle name (for example, “Porsche 963”).
+4. The saved settings for that vehicle are loaded into the launcher.
+5. Save settings and restart the controller if it is already running.
+
+To update a selected sub-profile, edit its settings and click “Save settings”.
+To create a separate variant, use “Save as…” and enter a different name.
+Use “Manage sub-profiles…” to rename or delete a custom sub-profile.
+The built-in default profile is not a custom vehicle preset.
+
+Sub-profiles are separated by game. A preset saved under LMU will not appear
+under Assetto Corsa, AMS2 or another game. The selected game keeps its own
+default profile and custom vehicle presets. Vehicle names are user-defined;
+they do not need to match an internal game identifier.
 
 IMPORTANT
-- moza_settings.json is read at controller startup. Restart the controller
-  after changing settings.
-- Alert frequencies: 10, 20, 30, 40, 50, 60, 70, 80, 90 and 100 Hz.
-- Each alert has its own frequency and intensity.
-- The predictive warning adjusts its effective speed using the maximum wheel
-  slip, bounded between 0 and 1: effective_speed = speed * max(0, 1 - k * max_slip).
-  The coefficient k is configurable from 0 to 3.
-- Profiles are independent for LMU, AC, ACR, FH6, iRacing, F1 26, AC EVO,
-  RaceRoom and AMS2.
-- If haptic feedback is disabled, telemetry can still be read but no vibration
-  commands are sent.
-- Do not run the UI hardware test and the controller simultaneously; both must
-  not open the same MOZA COM port.
-- Keep moza_protocol.py beside the application scripts. The MOZA frames are
-  captured protocol frames, not mathematically generated waveforms.
+---------
+- The controller reads settings at startup. Save changes and restart the
+  controller after changing configuration.
+- Do not run the launcher hardware test and the controller simultaneously:
+  both would try to access the same PHF COM port.
+- If haptic feedback is disabled, telemetry may still be read, but vibration
+  commands are not sent.
+- Keep the complete modules/ folder and the root configuration file together.
+- The PHF protocol module contains captured protocol frames. Do not remove it.
+- Actual game and MOZA hardware behavior must be validated on the user's PC.
 
-FORZA HORIZON 6
-1. Enable Data Out in the HUD and Gameplay settings.
-2. Set Data Out IP to 127.0.0.1.
-3. Set the UDP port to the same value as the FH6 profile (default 20444).
-4. Save the FH6 profile and launch the controller.
+GAME TELEMETRY SETUP
+--------------------
+Forza Horizon 6:
+- Enable Data Out in the game's HUD and Gameplay settings.
+- Set the Data Out IP address to 127.0.0.1.
+- Set the UDP port to match “FH6 UDP port (Data Out)” in the launcher
+  (default: 20444).
 
-LE MANS ULTIMATE
-- The vehicle class is read from mVehicleClass in TelemInfoV01.
-- HYP retains the existing mGripFract-based detector. LMP2 ELMS, LMP2, LMP3
-  and GTE use per-wheel longitudinal slip estimated from wheel rotation and
-  longitudinal ground velocity. GT3 lock detection/prediction remain disabled
-  in this version; the predictive brake warning remains available.
-- LMU class-specific predictive warning settings override global settings
-  when a recognized class is detected.
+F1 26:
+- Enable UDP telemetry, select the 2026 packet format and set the IP address
+  to 127.0.0.1.
+- Set the UDP port to match the launcher's F1 26 UDP port (default: 20777).
 
-VERSION 1.2 — iRACING AND F1 26
-iRacing uses shared memory through pyirsdk and reads Speed, Brake, Throttle,
-LFspeed, RFspeed, LRspeed and RRspeed. The SDK publishes at approximately 60 Hz.
-F1 26 uses UDP telemetry format 2026, default port 20777, and combines Car
-Telemetry (ID 6) and Motion Ex (ID 13) packets by frame identifier.
+Automobilista 2:
+- Open Options > System.
+- Set Shared Memory to “Project CARS 2”.
+- Enter a driving session, select Automobilista 2 in the launcher and start
+  the controller.
 
-VERSION 1.3 — ASSETTO CORSA EVO
-- Reads Local\acevo_pmf_physics.
-- Uses packetId, gas, brake, speedKmh and per-wheel slipRatio.
-- Wheel order: FL, FR, RL, RR.
+iRacing:
+- Install the listed Python dependencies.
+- Start iRacing and enter the car; the controller waits for the SDK.
 
-VERSION 1.4 — RACEROOM RACING EXPERIENCE
-- Reads the Windows shared-memory mapping $R3E (API 3.6+).
-- Uses vehicle speed, pedals and per-wheel linear wheel speed.
-- Wheel order: FL, FR, RL, RR.
+Other supported readers use their game's documented shared-memory or
+telemetry interface. Select the corresponding game profile before starting
+the controller.
 
-VERSION 1.5 — AUTOMOBILISTA 2
-- Adds an independent AMS2 profile.
-- Reads the Windows shared-memory mapping $pcars2$ in read-only mode.
-- In AMS2, open Options > System and set Shared Memory to Project CARS 2.
-- The reader requires shared-memory version 14 and uses mSequenceNumber to
-  avoid reading a page while the game is updating it.
-- Read fields include mSpeed, mBrake, mThrottle, mAntiLockActive, mTyreRPS,
-  mTyreFlags, mTyreSlipSpeed and mTyreGrip. The header marks mTyreSlipSpeed
-  and mTyreGrip OBSOLETE; they are exposed for diagnostics only.
-- Wheel order: FL, FR, RL, RR.
-- No documented active per-wheel linear-speed field is used by this reader.
-  The current estimate is a relative wheel-speed deficit: slip_i = 1 -
-  abs(RPS_i) / max(abs(RPS of all four wheels)), clamped to 0..1. This is a
-  relative comparison, not an absolute physical longitudinal slip ratio.
-  Validate it on track, especially through corners, before calibrating thresholds.
-- Polling is capped at 200 Hz. No extra Python dependency is required.
-
-AMS2 SETUP
-1. Start AMS2 and open Options > System.
-2. Set Shared Memory to Project CARS 2 and apply the setting.
-3. Enter a driving session.
-4. Select Automobilista 2 in the MOZA interface.
-5. Save settings and launch moza_controller.py.
-6. The console should report that AMS2 shared memory is connected.
-
-VALIDATION STATUS
-- Python syntax compilation passed.
-- Five synthetic decoder tests passed: decoding, wheel order, duplicate/odd
-  sequence filtering and rejection of an unsupported memory version.
-- No live AMS2 session or MOZA hardware test has been performed in this
-  environment. The relative mTyreRPS slip estimate still requires on-track
-  validation, first on a straight and then in corners.
-
-
-UPDATE — MULTI-GAME TYRE-WEAR INPUT (PHF)
-
-The “Tire wear coefficient” now affects games whose telemetry exposes a usable
-per-wheel wear measurement:
-- Le Mans Ultimate: mWear (fraction worn, 0 = new, 1 = worn), already supported.
-- Automobilista 2: mTyreWear (fraction worn, 0 = new, 1 = worn).
-- iRacing: average of inner/middle/outer tread remaining, converted from percent
-  remaining to a fraction worn.
-- F1 26: Car Damage packet (ID 10), m_tyresWear (percent worn).
-
-The coefficient is shared across games in the global predictive warning;
-LMU class-specific settings still take precedence for LMU. A value of 0 disables
-wear influence. The factor is: 1 - coefficient * maximum_wheel_wear.
-
-AVAILABILITY LIMITATIONS
-- Forza Horizon 6: the FH6 Data Out format does not transmit TireWear.
-- RaceRoom: the shared-memory API used here exposes whether tire wear is active,
-  but not an individual wear measurement for the four tires.
-- Assetto Corsa EVO: the shared-memory tyreWear field is reported as unpopulated
-  in currently documented builds; it is not used.
-- Assetto Corsa: tyreWear exists, but behaves as a non-linear grip/health signal
-  affected by warm-up; it is not treated as monotonic degradation in this version.
-- Assetto Corsa Rally: no sufficiently documented per-wheel wear measurement
-  was identified for this integration.
-
-When a game does not provide wheel_wear, the wear factor remains neutral; no
-fabricated value is substituted. No live game or PHF hardware test was performed
-in this environment.
-
-
-INTEGRATION — ASSETTO CORSA COMPETIZIONE (ACC)
-
-- Added an independent ACC profile to both configuration interfaces.
-- Read-only Windows shared-memory access:
-  Local\\acpmf_physics and Local\\acpmf_static.
-- The dedicated acc_telemetry.py reader retrieves vehicle speed, brake input,
-  wheel angular speeds and the four-wheel slipRatio array.
-- Wheel order: FL, FR, RL, RR.
-- ACC provides signed slipRatio: braking slip is negative and acceleration slip
-  is positive. The reader sends max(0, min(1, -slipRatio)) to the common detector.
-- ACC documents tyreRadius in the static page as unused; the reader does not
-  attempt to reconstruct slip from that field.
-- Minimum/maximum slip thresholds, prediction, vibration intensity and
-  frequency use ACC's own game profile. Other game profiles are unchanged.
-- ACC shares the acpmf_* mapping names with Assetto Corsa; the controller opens
-  the pages for the selected game only.
-- ACC tire-wear telemetry is not yet used by the predictive brake warning;
-  only braking/slip telemetry is integrated.
-
-ACC VALIDATION
-- Synthetic slip tests cover matched wheel/vehicle speed, locked wheel,
-  faster-than-ground wheel, wheel ordering and low-speed guard.
-- Python syntax compilation passed.
-- A live ACC session and the static tire-radius values still require
-  validation on the user's PC.
+TROUBLESHOOTING
+---------------
+- If the controller cannot connect, check the selected game, telemetry
+  settings, COM port and whether another program is using the port.
+- If the game profile appears not to update, click “Save settings” and
+  restart the controller.
+- If a vehicle's behavior differs significantly, create a dedicated
+  sub-profile instead of changing the default settings for every car.

@@ -1062,3 +1062,38 @@ def get_frame(frequency_hz: int, intensity_percent: int) -> bytes:
         raise ValueError(
             f"Combinaison non capturée : {frequency_hz} Hz, {intensity_percent} %"
         ) from exc
+
+
+# Trames accélérateur : structure identifiée à partir des captures USBPcap.
+# Les 202 trames déjà intégrées dans l'ancien contrôleur (10 et 20 Hz,
+# intensités 0 à 100 %) correspondent exactement à cet encodage.
+THROTTLE_SUPPORTED_FREQUENCIES_HZ: tuple[int, ...] = tuple(range(10, 101, 10))
+
+
+def get_throttle_frame(frequency_hz: int, intensity_percent: int) -> bytes:
+    """Construit une trame PHF pour le moteur d'accélérateur.
+
+    L'intensité est encodée sur 16 bits (big-endian), de 0 à 65535.
+    Le dernier octet est le checksum observé dans les trames capturées.
+    """
+    try:
+        frequency = int(frequency_hz)
+        intensity = int(intensity_percent)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Fréquence et intensité doivent être des nombres entiers.") from exc
+
+    if frequency not in THROTTLE_SUPPORTED_FREQUENCIES_HZ:
+        supported = ", ".join(map(str, THROTTLE_SUPPORTED_FREQUENCIES_HZ))
+        raise ValueError(f"Fréquence accélérateur non prise en charge : {frequency} Hz. Disponibles : {supported} Hz.")
+
+    if not 0 <= intensity <= 100:
+        raise ValueError("L'intensité accélérateur doit être comprise entre 0 et 100 %.")
+
+    intensity_raw = (65535 * intensity) // 100
+
+    frame = bytearray.fromhex("7E 0B 4D 12 01 01 01 00 01 00 C8 00 00 00 00 00")
+    frame[12] = frequency
+    frame[13] = (intensity_raw >> 8) & 0xFF
+    frame[14] = intensity_raw & 0xFF
+    frame[15] = (sum(frame[:15]) + 13) & 0xFF
+    return bytes(frame)

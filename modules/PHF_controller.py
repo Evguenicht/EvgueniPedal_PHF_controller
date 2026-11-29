@@ -1,3 +1,12 @@
+import math
+import sys
+from pathlib import Path
+
+MODULES_DIR = Path(__file__).resolve().parent
+APP_DIR = MODULES_DIR.parent
+if str(MODULES_DIR) not in sys.path:
+    sys.path.insert(0, str(MODULES_DIR))
+
 import ctypes
 import ctypes.wintypes as wintypes
 import serial
@@ -19,8 +28,6 @@ from acc_telemetry import ACCTelemetryReader
 # ============================================================
 
 import json
-from pathlib import Path
-APP_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = APP_DIR / "EPPHF_settings.json"
 ALLOWED_FREQUENCIES = (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
 
@@ -42,6 +49,14 @@ DEFAULT_CONFIG = {
         "understeer": {"enabled": True, "frequency_hz": 10, "intensity": 50},
         "oversteer": {"enabled": True, "frequency_hz": 10, "intensity": 50},
     },
+    "generic_understeer": {
+        "enabled": True,
+        "min_speed_kmh": 30.0,
+        "slope_kmh": 100.0,
+        "deadzone": 0.15,
+        "eta": 1.0,
+    },
+    "generic_understeer_alert": {"enabled": True, "frequency_hz": 10, "intensity": 50},
     "advanced": {
         "brake_threshold": 0.05,
         "min_slip_threshold": 0.05,
@@ -451,229 +466,17 @@ def load_config():
 # Trames capturées dans Pit House : frein via PHF_protocol et accélérateur
 # via les captures USBPcap fournies (10 et 20 Hz).
 # Aucun octet ni checksum n'est recalculé.
-from PHF_protocol import get_frame, STOP_FRAME
+from PHF_protocol import (
+    get_frame, STOP_FRAME, get_throttle_frame,
+    THROTTLE_SUPPORTED_FREQUENCIES_HZ,
+)
 
 
-# Trames accélérateur extraites des captures USBPcap : 10 et 20 Hz, 0 à 100 %.
-# Les octets et le checksum sont conservés tels que capturés.
-THROTTLE_FRAMES = {
-    10: {
-        0: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 00 00 CB'),
-        1: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 02 8F 5C'),
-        2: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 05 1E EE'),
-        3: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 07 AE 80'),
-        4: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 0A 3D 12'),
-        5: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 0C CC A3'),
-        6: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 0F 5C 36'),
-        7: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 11 EB C7'),
-        8: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 14 7A 59'),
-        9: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 17 0A EC'),
-        10: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 19 99 7D'),
-        11: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 1C 28 0F'),
-        12: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 1E B8 A1'),
-        13: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 21 47 33'),
-        14: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 23 D6 C4'),
-        15: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 26 66 57'),
-        16: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 28 F5 E8'),
-        17: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 2B 84 7A'),
-        18: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 2E 14 0D'),
-        19: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 30 A3 9E'),
-        20: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 33 33 31'),
-        21: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 35 C2 C2'),
-        22: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 38 51 54'),
-        23: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 3A E1 E6'),
-        24: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 3D 70 78'),
-        25: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 3F FF 09'),
-        26: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 42 8F 9C'),
-        27: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 45 1E 2E'),
-        28: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 47 AD BF'),
-        29: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 4A 3D 52'),
-        30: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 4C CC E3'),
-        31: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 4F 5B 75'),
-        32: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 51 EB 07'),
-        33: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 54 7A 99'),
-        34: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 57 09 2B'),
-        35: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 59 99 BD'),
-        36: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 5C 28 4F'),
-        37: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 5E B7 E0'),
-        38: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 61 47 73'),
-        39: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 63 D6 04'),
-        40: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 66 66 97'),
-        41: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 68 F5 28'),
-        42: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 6B 84 BA'),
-        43: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 6E 14 4D'),
-        44: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 70 A3 DE'),
-        45: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 73 32 70'),
-        46: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 75 C2 02'),
-        47: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 78 51 94'),
-        48: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 7A E0 25'),
-        49: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 7D 70 B8'),
-        50: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 7F FF 49'),
-        51: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 82 8E DB'),
-        52: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 85 1E 6E'),
-        53: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 87 AD FF'),
-        54: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 8A 3C 91'),
-        55: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 8C CC 23'),
-        56: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 8F 5B B5'),
-        57: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 91 EA 46'),
-        58: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 94 7A D9'),
-        59: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 97 09 6B'),
-        60: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 99 99 FD'),
-        61: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 9C 28 8F'),
-        62: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A 9E B7 20'),
-        63: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A A1 47 B3'),
-        64: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A A3 D6 44'),
-        65: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A A6 65 D6'),
-        66: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A A8 F5 68'),
-        67: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A AB 84 FA'),
-        68: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A AE 13 8C'),
-        69: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A B0 A3 1E'),
-        70: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A B3 32 B0'),
-        71: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A B5 C1 41'),
-        72: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A B8 51 D4'),
-        73: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A BA E0 65'),
-        74: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A BD 6F F7'),
-        75: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A BF FF 89'),
-        76: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A C2 8E 1B'),
-        77: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A C5 1D AD'),
-        78: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A C7 AD 3F'),
-        79: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A CA 3C D1'),
-        80: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A CC CC 63'),
-        81: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A CF 5B F5'),
-        82: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A D1 EA 86'),
-        83: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A D4 7A 19'),
-        84: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A D7 09 AB'),
-        85: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A D9 98 3C'),
-        86: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A DC 28 CF'),
-        87: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A DE B7 60'),
-        88: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A E1 46 F2'),
-        89: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A E3 D6 84'),
-        90: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A E6 65 16'),
-        91: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A E8 F4 A7'),
-        92: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A EB 84 3A'),
-        93: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A EE 13 CC'),
-        94: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A F0 A2 5D'),
-        95: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A F3 32 F0'),
-        96: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A F5 C1 81'),
-        97: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A F8 50 13'),
-        98: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A FA E0 A5'),
-        99: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A FD 6F 37'),
-        100: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 0A FF FF C9'),
-    },
-    20: {
-        0: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 00 00 D5'),
-        1: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 02 8F 66'),
-        2: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 05 1E F8'),
-        3: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 07 AE 8A'),
-        4: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 0A 3D 1C'),
-        5: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 0C CC AD'),
-        6: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 0F 5C 40'),
-        7: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 11 EB D1'),
-        8: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 14 7A 63'),
-        9: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 17 0A F6'),
-        10: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 19 99 87'),
-        11: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 1C 28 19'),
-        12: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 1E B8 AB'),
-        13: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 21 47 3D'),
-        14: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 23 D6 CE'),
-        15: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 26 66 61'),
-        16: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 28 F5 F2'),
-        17: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 2B 84 84'),
-        18: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 2E 14 17'),
-        19: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 30 A3 A8'),
-        20: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 33 33 3B'),
-        21: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 35 C2 CC'),
-        22: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 38 51 5E'),
-        23: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 3A E1 F0'),
-        24: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 3D 70 82'),
-        25: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 3F FF 13'),
-        26: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 42 8F A6'),
-        27: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 45 1E 38'),
-        28: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 47 AD C9'),
-        29: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 4A 3D 5C'),
-        30: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 4C CC ED'),
-        31: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 4F 5B 7F'),
-        32: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 51 EB 11'),
-        33: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 54 7A A3'),
-        34: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 57 09 35'),
-        35: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 59 99 C7'),
-        36: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 5C 28 59'),
-        37: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 5E B7 EA'),
-        38: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 61 47 7D'),
-        39: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 63 D6 0E'),
-        40: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 66 66 A1'),
-        41: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 68 F5 32'),
-        42: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 6B 84 C4'),
-        43: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 6E 14 57'),
-        44: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 70 A3 E8'),
-        45: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 73 32 7A'),
-        46: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 75 C2 0C'),
-        47: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 78 51 9E'),
-        48: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 7A E0 2F'),
-        49: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 7D 70 C2'),
-        50: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 7F FF 53'),
-        51: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 82 8E E5'),
-        52: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 85 1E 78'),
-        53: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 87 AD 09'),
-        54: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 8A 3C 9B'),
-        55: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 8C CC 2D'),
-        56: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 8F 5B BF'),
-        57: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 91 EA 50'),
-        58: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 94 7A E3'),
-        59: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 97 09 75'),
-        60: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 99 99 07'),
-        61: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 9C 28 99'),
-        62: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 9E B7 2A'),
-        63: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 A1 47 BD'),
-        64: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 A3 D6 4E'),
-        65: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 A6 65 E0'),
-        66: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 A8 F5 72'),
-        67: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 AB 84 04'),
-        68: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 AE 13 96'),
-        69: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 B0 A3 28'),
-        70: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 B3 32 BA'),
-        71: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 B5 C1 4B'),
-        72: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 B8 51 DE'),
-        73: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 BA E0 6F'),
-        74: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 BD 6F 01'),
-        75: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 BF FF 93'),
-        76: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 C2 8E 25'),
-        77: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 C5 1D B7'),
-        78: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 C7 AD 49'),
-        79: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 CA 3C DB'),
-        80: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 CC CC 6D'),
-        81: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 CF 5B FF'),
-        82: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 D1 EA 90'),
-        83: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 D4 7A 23'),
-        84: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 D7 09 B5'),
-        85: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 D9 98 46'),
-        86: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 DC 28 D9'),
-        87: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 DE B7 6A'),
-        88: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 E1 46 FC'),
-        89: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 E3 D6 8E'),
-        90: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 E6 65 20'),
-        91: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 E8 F4 B1'),
-        92: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 EB 84 44'),
-        93: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 EE 13 D6'),
-        94: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 F0 A2 67'),
-        95: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 F3 32 FA'),
-        96: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 F5 C1 8B'),
-        97: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 F8 50 1D'),
-        98: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 FA E0 AF'),
-        99: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 FD 6F 41'),
-        100: bytes.fromhex('7E 0B 4D 12 01 01 01 00 01 00 C8 00 14 FF FF D3'),
-    },
-}
-
-SUPPORTED_THROTTLE_FREQUENCIES_HZ = tuple(sorted(THROTTLE_FRAMES))
-
+# Les trames accélérateur sont générées par le module protocole commun.
+SUPPORTED_THROTTLE_FREQUENCIES_HZ = THROTTLE_SUPPORTED_FREQUENCIES_HZ
 
 def phf_frame_for_intensity(intensity, frequency_hz, motor="brake"):
-    """Construit une commande PHF à partir des trames capturées.
-
-    motor="brake"    : table existante de PHF_protocol.py.
-    motor="throttle" : trames accélérateur capturées à 10 et 20 Hz.
-    """
+    """Retourne une trame PHF pour le moteur demandé."""
     level = max(0, min(100, int(float(intensity) + 0.5)))
     frequency = int(frequency_hz)
     motor = str(motor).strip().lower()
@@ -684,17 +487,9 @@ def phf_frame_for_intensity(intensity, frequency_hz, motor="brake"):
         return get_frame(frequency, level)
 
     if motor == "throttle":
-        try:
-            return THROTTLE_FRAMES[frequency][level]
-        except KeyError as exc:
-            supported = ", ".join(str(value) for value in SUPPORTED_THROTTLE_FREQUENCIES_HZ)
-            raise ValueError(
-                f"Trame accélérateur non capturée : {frequency} Hz. "
-                f"Fréquences disponibles : {supported} Hz."
-            ) from exc
+        return get_throttle_frame(frequency, level)
 
     raise ValueError("Moteur PHF inconnu : utiliser 'brake' ou 'throttle'.")
-
 
 def moza_frame_for_intensity(intensity, frequency_hz, motor="brake"):
     """Alias conservé pour compatibilité avec les appels existants."""
@@ -786,6 +581,65 @@ def compute_progressive_warning(brake_demand, speed_kmh, wheel_slips,
 
 
 
+
+def compute_generic_understeer_intensity(speed_kmh, steering, throttle, settings, max_intensity):
+    """Détection générique par fenêtre de braquage décroissante avec la vitesse."""
+    try:
+        speed = max(0.0, float(speed_kmh))
+        angle = abs(float(steering))
+        throttle_value = max(0.0, min(1.0, float(throttle)))
+        v_min = max(0.0, float(settings.get("min_speed_kmh", 30.0)))
+        slope = max(0.001, float(settings.get("slope_kmh", 100.0)))
+        deadzone = max(0.0, min(1.0, float(settings.get("deadzone", 0.15))))
+        eta = max(0.001, float(settings.get("eta", 1.0)))
+        intensity_max = max(0.0, min(100.0, float(max_intensity)))
+    except (TypeError, ValueError, OverflowError):
+        return 0.0, 1.0
+
+    if not all(math.isfinite(v) for v in (speed, angle, throttle_value, v_min, slope, deadzone, eta, intensity_max)):
+        return 0.0, 1.0
+
+    angle = max(0.0, min(1.0, angle))
+    exponential = math.exp(max(-700.0, min(700.0, -(speed - v_min) / slope)))
+    angle_limit = min(exponential * (1.0 - deadzone) + deadzone, 1.0)
+    angle_limit = max(0.0, angle_limit)
+
+    if angle <= angle_limit or angle_limit >= 1.0 or throttle_value <= 0.0:
+        return 0.0, angle_limit
+
+    excess = (angle - angle_limit) / (1.0 - angle_limit)
+    excess = max(0.0, min(1.0, excess))
+    intensity = throttle_value * intensity_max * (excess ** eta)
+    return max(0.0, min(intensity_max, intensity)), angle_limit
+
+
+def get_normalized_steering(data):
+    """Récupère une entrée de volant déjà normalisée dans [-1, 1]."""
+    for key in ("steering", "steering_normalized", "steering_input", "steer", "steer_input", "m_steer"):
+        value = data.get(key)
+        if value is None:
+            continue
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value) and -1.0001 <= value <= 1.0001:
+            return max(-1.0, min(1.0, value))
+    return None
+
+
+def compute_front_grip_loss(grip_available):
+    """Convertit gripAvailable [0..1] en perte d'adhérence [0..1]."""
+    try:
+        grip = float(grip_available)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(grip):
+        return 0.0
+    grip = max(0.0, min(1.0, grip))
+    return 1.0 - grip
+
+
 SHM_NAME = "Local\\acpmf_physics"
 
 
@@ -849,7 +703,7 @@ LMU_VEHICLE_CLASSES = {
 # Le glissement longitudinal au freinage est calculé à partir de la vitesse
 # périphérique de la roue et de la vitesse du sol au contact pour les Hypercars,
 # LMP2, LMP3 et GTE. Les GT3 restent volontairement en attente.
-LMU_SLIP_CLASSES = {0x00, 0x02, 0x03, 0x04, 0x05}
+LMU_SLIP_CLASSES = {0x00, 0x02, 0x03, 0x04, 0x05, 0x06}
 
 # mGripFract est exploité ici comme indicateur empirique de perte d'adhérence :
 # les essais déjà réalisés montrent une baisse vers 0 lors du blocage.
@@ -919,6 +773,7 @@ def read_ac(address):
         "gas": data.gas,
         "brake": data.brake,
         "speed_kmh": max(0.0, float(data.speedKmh)),
+        "steering": max(-1.0, min(1.0, float(data.steerAngle))),
         "wheel_slips": tuple(data.wheelSlip),
     }
 
@@ -931,6 +786,7 @@ def read_acr(address):
     gas = struct.unpack_from("<f", raw, 4)[0]
     brake = struct.unpack_from("<f", raw, 8)[0]
     # Même disposition initiale que SPageFilePhysics : speedKmh à l'offset 28.
+    steering = struct.unpack_from("<f", raw, 24)[0]
     speed_kmh = struct.unpack_from("<f", raw, 28)[0]
     slip_ratio = struct.unpack_from("<4f", raw, 640)
 
@@ -943,6 +799,7 @@ def read_acr(address):
         "gas": gas,
         "brake": brake,
         "speed_kmh": max(0.0, float(speed_kmh)),
+        "steering": max(-1.0, min(1.0, float(steering))),
         "wheel_slips": braking_slips,
         "slip_ratio": slip_ratio,
     }
@@ -1016,7 +873,15 @@ def decode_lmu_snapshot(snapshot):
         return None
 
     vehicle = 4 + player_idx * LMU_TELEM_INFO_SIZE
+    # Dans TelemInfoV01, mUnfilteredThrottle précède mUnfilteredBrake.
+    throttle = struct.unpack_from("<d", snapshot, vehicle + 420)[0]
     brake = struct.unpack_from("<d", snapshot, vehicle + 428)[0]
+    # TelemInfoV01 : mUnfilteredSteering suit mUnfilteredBrake
+    # et est normalisé entre -1 (gauche) et +1 (droite).
+    steering = struct.unpack_from("<d", snapshot, vehicle + 436)[0]
+    if not (steering == steering and abs(steering) != float("inf")):
+        steering = 0.0
+    steering = max(-1.0, min(1.0, steering))
     vehicle_class_id = snapshot[vehicle + LMU_VEHICLE_CLASS_OFFSET]
     vehicle_class = LMU_VEHICLE_CLASSES.get(vehicle_class_id, f"CLASS_{vehicle_class_id:02X}")
 
@@ -1064,7 +929,9 @@ def decode_lmu_snapshot(snapshot):
             ground_speed = abs(ground_velocity)
             wheel_speed = abs(rotation) * radius_m
             if ground_speed >= 3.0 and 0.20 <= radius_m <= 0.60:
-                slip = max(0.0, min(1.0, (ground_speed - wheel_speed) / ground_speed))
+                # Valeur absolue : conserve le glissement longitudinal dans les
+                # deux sens (roue plus lente = freinage, roue plus rapide = motricité).
+                slip = max(0.0, min(1.0, abs(ground_speed - wheel_speed) / ground_speed))
             else:
                 slip = 0.0
         else:
@@ -1081,7 +948,9 @@ def decode_lmu_snapshot(snapshot):
         detection_method = "UNSUPPORTED_CLASS"
 
     return {
+        "gas": max(0.0, min(1.0, throttle)) if throttle == throttle and abs(throttle) != float("inf") else 0.0,
         "brake": max(0.0, min(1.0, brake)),
+        "steering": steering,
         "speed_kmh": max(0.0, speed_kmh),
         "wheel_slips": tuple(wheel_slips),
         "grip_fractions": tuple(grip_fractions),
@@ -1226,6 +1095,10 @@ def main():
     oversteer_slip_max = max(oversteer_slip_min + 0.001, float(advanced.get("oversteer_slip_max", 0.10)))
     understeer_alert = alerts.get("understeer", {"enabled": True, "frequency_hz": 10, "intensity": 50})
     oversteer_alert = alerts.get("oversteer", {"enabled": True, "frequency_hz": 10, "intensity": 50})
+    generic_understeer_cfg = config.get("generic_understeer", DEFAULT_CONFIG["generic_understeer"])
+    generic_understeer_alert = config.get(
+        "generic_understeer_alert", DEFAULT_CONFIG["generic_understeer_alert"]
+    )
 
     if game == "FH6":
         physics_size = None
@@ -1295,6 +1168,7 @@ def main():
     current_throttle_intensity = 0.0
     current_throttle_frequency = 10
     current_throttle_mode = "OFF"
+    steering_unavailable_logged = False
     current_lmu_method = None
     current_r3e_vehicle = None
     current_ams2_vehicle = None
@@ -1486,46 +1360,92 @@ def main():
                         wheel_slips = data["wheel_slips"]
                         wheel_manager.update(wheel_slips)
 
-                        # Prévention sous-virage / survirage : première intégration
-                        # volontairement limitée à Assetto Corsa (AC), dont le
-                        # lecteur transmet déjà wheelSlip pour FL, FR, RL et RR.
+                        # Prévention du sous-virage : glissement mesuré sur les jeux
+                        # disposant d'une télémétrie exploitable, sinon fenêtre générique
+                        # angle/vitesse. Le survirage reste basé sur le glissement arrière
+                        # uniquement lorsque cette mesure est disponible.
                         throttle_target_intensity = 0.0
                         throttle_target_frequency = 10
                         throttle_mode = "OFF"
-                        if game == "AC" and system_enabled and float(data.get("gas", 0.0)) >= throttle_min_input:
-                            valid_slips = []
-                            for value in wheel_slips[:4]:
-                                try:
-                                    slip_value = abs(float(value))
-                                    if slip_value == slip_value and slip_value != float("inf"):
-                                        valid_slips.append(slip_value)
-                                    else:
+                        throttle_input = float(data.get("gas", data.get("throttle", 0.0)))
+                        slip_based_games = {"AC", "ACR", "FH6", "ACC", "F126"}
+                        steering_value = get_normalized_steering(data)
+
+                        understeer_intensity = 0.0
+                        oversteer_intensity = 0.0
+                        front_slip = 0.0
+                        rear_slip = 0.0
+                        front_grip_loss = None
+                        angle_limit = 1.0
+
+                        if system_enabled and understeer_alert.get("enabled", True):
+                            if game in slip_based_games:
+                                valid_slips = []
+                                # FH6 understeer is evaluated from front tyre lateral slip angle.
+                                # Keep wheel_slips (longitudinal slip ratio) for brake-lock logic
+                                # and rear-wheel oversteer detection.
+                                if game == "FH6":
+                                    handling_slips = data.get("tire_slip_angle", ())
+                                else:
+                                    handling_slips = data.get("slip_ratio", wheel_slips) if game in ("ACR", "ACC") else wheel_slips
+                                for value in handling_slips[:4]:
+                                    try:
+                                        slip_value = abs(float(value))
+                                        valid_slips.append(slip_value if math.isfinite(slip_value) else 0.0)
+                                    except (TypeError, ValueError):
                                         valid_slips.append(0.0)
-                                except (TypeError, ValueError):
-                                    valid_slips.append(0.0)
-                            if len(valid_slips) == 4:
-                                front_slip = max(valid_slips[0:2])
-                                rear_slip = max(valid_slips[2:4])
-                                understeer_intensity = 0.0
-                                oversteer_intensity = 0.0
-                                if understeer_alert.get("enabled", True):
+                                if len(valid_slips) == 4:
+                                    front_slip = max(valid_slips[0:2])
                                     understeer_intensity = compute_progressive_slip_intensity(
                                         front_slip, understeer_slip_min, understeer_slip_max,
                                         understeer_alert.get("intensity", 50))
-                                if oversteer_alert.get("enabled", True):
-                                    oversteer_intensity = compute_progressive_slip_intensity(
-                                        rear_slip, oversteer_slip_min, oversteer_slip_max,
-                                        oversteer_alert.get("intensity", 50))
-                                if understeer_intensity >= oversteer_intensity and understeer_intensity > 0.0:
-                                    throttle_mode = "UNDERSTEER_PREVENTION"
-                                    throttle_target_intensity = understeer_intensity
-                                    throttle_target_frequency = int(understeer_alert.get("frequency_hz", 10))
-                                elif oversteer_intensity > 0.0:
-                                    throttle_mode = "OVERSTEER_PREVENTION"
-                                    throttle_target_intensity = oversteer_intensity
-                                    throttle_target_frequency = int(oversteer_alert.get("frequency_hz", 10))
-                                if throttle_target_frequency not in SUPPORTED_THROTTLE_FREQUENCIES_HZ:
-                                    throttle_target_frequency = 10
+                            elif (generic_understeer_cfg.get("enabled", True)
+                                  and generic_understeer_alert.get("enabled", True)
+                                  and steering_value is not None):
+                                understeer_intensity, angle_limit = compute_generic_understeer_intensity(
+                                    speed_kmh=data.get("speed_kmh", 0.0),
+                                    steering=steering_value,
+                                    throttle=throttle_input,
+                                    settings=generic_understeer_cfg,
+                                    max_intensity=generic_understeer_alert.get("intensity", 50),
+                                )
+                            elif (generic_understeer_cfg.get("enabled", True)
+                                  and generic_understeer_alert.get("enabled", True)
+                                  and not steering_unavailable_logged):
+                                print(
+                                    f"GENERIC UNDERSTEER unavailable for {game}: "
+                                    "the telemetry reader did not provide normalized steering in [-1, 1]."
+                                )
+                                steering_unavailable_logged = True
+
+                        if system_enabled and oversteer_alert.get("enabled", True) and game in slip_based_games:
+                            valid_rear_slips = []
+                            for value in wheel_slips[2:4]:
+                                try:
+                                    slip_value = abs(float(value))
+                                    valid_rear_slips.append(slip_value if math.isfinite(slip_value) else 0.0)
+                                except (TypeError, ValueError):
+                                    valid_rear_slips.append(0.0)
+                            if len(valid_rear_slips) == 2:
+                                rear_slip = max(valid_rear_slips)
+                                oversteer_intensity = compute_progressive_slip_intensity(
+                                    rear_slip, oversteer_slip_min, oversteer_slip_max,
+                                    oversteer_alert.get("intensity", 50))
+
+                        if understeer_intensity >= oversteer_intensity and understeer_intensity > 0.0:
+                            throttle_mode = "UNDERSTEER_PREVENTION"
+                            throttle_target_intensity = understeer_intensity
+                            throttle_target_frequency = int(
+                                generic_understeer_alert.get("frequency_hz", 10)
+                                if throttle_mode == "UNDERSTEER_PREVENTION" and game not in slip_based_games
+                                else understeer_alert.get("frequency_hz", 10)
+                            )
+                        elif oversteer_intensity > 0.0:
+                            throttle_mode = "OVERSTEER_PREVENTION"
+                            throttle_target_intensity = oversteer_intensity
+                            throttle_target_frequency = int(oversteer_alert.get("frequency_hz", 10))
+                        if throttle_target_frequency not in SUPPORTED_THROTTLE_FREQUENCIES_HZ:
+                            throttle_target_frequency = 10
 
                         confirmed_lock = (
                             data["brake"] > active_brake_threshold
@@ -1633,15 +1553,24 @@ def main():
 
                         if throttle_mode != current_throttle_mode:
                             if throttle_mode == "UNDERSTEER_PREVENTION":
-                                print(
-                                    f"UNDERSTEER PREVENTION | Front slip={front_slip:.3f} | "
-                                    f"Throttle={data.get('gas', 0.0) * 100:.1f} % | "
-                                    f"Vibration={throttle_target_intensity:.1f} %"
-                                )
+                                if game in slip_based_games:
+                                    print(
+                                        f"UNDERSTEER PREVENTION | Front slip={front_slip:.3f} | "
+                                        f"Throttle={throttle_input * 100:.1f} % | "
+                                        f"Vibration={throttle_target_intensity:.1f} %"
+                                    )
+                                else:
+                                    print(
+                                        f"GENERIC UNDERSTEER | Speed={data.get('speed_kmh', 0.0):.1f} km/h | "
+                                        f"Steering={abs(float(steering_value or 0.0)):.3f} | "
+                                        f"Limit={angle_limit:.3f} | "
+                                        f"Throttle={throttle_input * 100:.1f} % | "
+                                        f"Vibration={throttle_target_intensity:.1f} %"
+                                    )
                             elif throttle_mode == "OVERSTEER_PREVENTION":
                                 print(
                                     f"OVERSTEER PREVENTION | Rear slip={rear_slip:.3f} | "
-                                    f"Throttle={data.get('gas', 0.0) * 100:.1f} % | "
+                                    f"Throttle={throttle_input * 100:.1f} % | "
                                     f"Vibration={throttle_target_intensity:.1f} %"
                                 )
                             else:
